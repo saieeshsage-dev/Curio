@@ -19,7 +19,7 @@ This file is the project’s authoritative product and engineering guidance. The
 - Use a Python workflow/orchestration layer for multi-agent generation when implemented; define provider adapters rather than binding domain logic to a single AI vendor.
 - SQLite is required for local operation; PostgreSQL is the cloud database. Use provider-independent schema migrations and a suitable ORM (SQLAlchemy or Prisma according to the chosen backend).
 - Use IndexedDB and service workers for PWA/local caching and queued offline progress; use S3-compatible object storage for cloud assets.
-- Process documents with appropriate format-specific extractors (PyMuPDF, python-docx, python-pptx) and pluggable OCR (such as Tesseract); validate uploads and scan before processing.
+- Process documents with appropriate format-specific extractors (PyMuPDF, python-docx, python-pptx); consider [Baidu Unlimited-OCR](https://github.com/baidu/Unlimited-OCR) as the OCR option, with integration subject to compatibility, licensing, privacy, security, and deployment review. Validate uploads and scan before processing.
 - Use a background job queue (Redis/Celery or equivalent) for long-running work and OpenTelemetry-compatible traces, metrics, and structured logs for observability.
 
 ## Library and implementation rules
