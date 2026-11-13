@@ -175,6 +175,14 @@ export async function generateCourseWithNemotron(req: GenerationRequest): Promis
   const focusTopic = topic || (fileName ? fileName.replace(/\.[^/.]+$/, '') : subject);
   const pedagogicalRules = getGradePedagogicalGuidelines(grade);
 
+  const tier = getGradeTier(grade);
+  const slideDepthRule =
+    tier === 'primary'
+      ? 'Each slide "content" MUST be 80 to 140 words across 2-3 short paragraphs (separated by \\n\\n). Teach real facts in simple words — never a single-sentence summary.'
+      : tier === 'elementary'
+        ? 'Each slide "content" MUST be 150 to 230 words across 3-4 paragraphs (separated by \\n\\n), teaching specific names, numbers, causes, and step-by-step processes.'
+        : 'Each slide "content" MUST be 220 to 350 words across 3-5 paragraphs (separated by \\n\\n), written like a textbook section: precise terminology, mechanisms, quantities, named examples, and the reasoning that connects them.';
+
   const systemPrompt = `You are Curio Engine, a world-class adaptive educational curriculum architect.
 Your mission is to take learning materials (documents, textbook pages, extracted PDF text, or diagrams) and transform them into an in-depth, multi-module interactive learning course.
 
@@ -203,11 +211,21 @@ ${pedagogicalRules}
 ==============================================================
 CRITICAL MANDATE 3: DETAILED MULTI-SLIDE ARCHITECTURE
 ==============================================================
-Each lesson MUST include 3 to 5 rich, detailed slides:
-- Slide 1: Intuition & Big Picture (Grade-tailored explanation, relatable analogy, core terms)
-- Slide 2: Step-by-Step Mechanisms / How It Functions (The exact process flow)
-- Slide 3: Real-World Case Study / Example (Practical application fitting the grade level)
-- Slide 4: Nuance & Key Takeaways (Bullet points reinforcing the lesson)
+Each lesson MUST include 4 to 6 rich, detailed slides. Each slide is a full mini-lecture, NOT a summary card:
+- Slide 1: Intuition & Big Picture (Grade-tailored explanation, relatable analogy, core terms introduced in **bold**)
+- Slide 2: Step-by-Step Mechanisms / How It Functions (The exact process flow, stage by stage, with what happens at each stage and why)
+- Slide 3: Deeper Structure / Quantities & Relationships (Parts, numbers, comparisons, formulas or rules where relevant)
+- Slide 4: Real-World Case Study / Example (A concrete, named application fitting the grade level)
+- Slide 5 (and 6): Nuance, Misconceptions & Key Takeaways (What learners commonly get wrong, edge cases, synthesis)
+
+SLIDE DEPTH REQUIREMENTS (NON-NEGOTIABLE):
+- ${slideDepthRule}
+- Mark the most important terms in "content" with **double asterisks** — the app renders them in bold.
+- Every slide MUST include "keyPoints" (3 to 5 substantive bullet takeaways, each a complete factual statement — never vague fillers like "This is important").
+- Every slide MUST include an "example" (a fresh, concrete analogy or real scenario — a different one on every slide).
+- Include "formulaOrLaw" on at least one slide whenever the topic has a formula, law, rule, or definition that can be stated precisely.
+- Include "caseStudy" on the real-world slide: a specific named place, event, organism, machine, or historical moment, with 2-3 sentences of detail.
+- FORBIDDEN: slides whose content is one or two sentences, restates the title, or could apply to any topic. Every paragraph must teach checkable facts a curious student could be quizzed on.
 
 ==============================================================
 CRITICAL MANDATE 4: INTERACTIVE ACTIVITIES PER LESSON
@@ -255,14 +273,17 @@ Output ONLY a valid JSON object matching this schema (no commentary, no markdown
       "slides": [
         {
           "title": "1. Big Picture & Intuition",
-          "content": "Rich, substantive explanation written specifically for ${grade}.",
-          "keyPoints": ["Takeaway 1", "Takeaway 2"],
-          "example": "Relatable analogy tailored for ${grade}"
+          "content": "First paragraph introducing the **core concept** with a vivid, grade-tuned hook and the key terms in bold.\\n\\nSecond paragraph explaining what it is, where it occurs, and why it matters, with specific facts.\\n\\nThird paragraph connecting it to what the learner already knows. (Meet the word count in the SLIDE DEPTH REQUIREMENTS.)",
+          "keyPoints": ["Complete factual takeaway 1", "Complete factual takeaway 2", "Complete factual takeaway 3"],
+          "example": "Fresh relatable analogy tailored for ${grade}"
         },
         {
           "title": "2. Step-by-Step Mechanisms",
-          "content": "Detailed breakdown of the process or structure.",
-          "keyPoints": ["Point 1", "Point 2"]
+          "content": "Multi-paragraph, stage-by-stage breakdown of the process or structure — what happens first, what happens next, and the cause-effect links between stages, with precise names and quantities.",
+          "keyPoints": ["Point 1", "Point 2", "Point 3"],
+          "example": "A different concrete example",
+          "formulaOrLaw": "Precise statement of the governing rule, law, formula, or definition (when relevant)",
+          "caseStudy": "Named real-world case with 2-3 sentences of specific detail (on the real-world slide)"
         }
       ],
       "readingMinutes": 8,
@@ -314,7 +335,8 @@ ${text ? `MATERIAL TO TEACH & COVER:\n${text.slice(0, 20000)}\n` : `Use your dee
 STRICT INSTRUCTIONS:
 1. DO NOT ask questions, offer advice, or converse.
 2. Return ONLY the JSON object conforming to the required schema. No introductory text, no conversational markdown.
-3. Ensure every module, lesson, slide, vocabulary flashcard, and quiz is fully elaborated with factual depth.`;
+3. Ensure every module, lesson, slide, vocabulary flashcard, and quiz is fully elaborated with factual depth.
+4. The slides are the heart of the course: every slide must meet the SLIDE DEPTH REQUIREMENTS word count, with multi-paragraph content, 3-5 keyPoints, and a fresh example. Short, shallow slides are a failed output.`;
 
   if (imageBase64) {
     const mime = imageMimeType || 'image/png';
@@ -335,7 +357,7 @@ STRICT INSTRUCTIONS:
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userContent },
     ],
-    12000
+    20000
   );
 
   return parseCourseJson(rawOutput, grade, subject, focusTopic);

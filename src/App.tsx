@@ -50,6 +50,7 @@ import {
 } from './services/storage';
 import { checkServerStatus, extractTextFromFile, generateCourseApi } from './services/api';
 import { fireConfetti, fireStars } from './utils/confetti';
+import { renderRich } from './utils/richText';
 import { LearnerProfileModal } from './components/LearnerProfileModal';
 import { ModelStatusPill } from './components/ModelStatusPill';
 import { EnvNoticeBanner } from './components/EnvNoticeBanner';
@@ -2149,7 +2150,7 @@ function CoursePlayer({
 
                 <h2>{currentSlide.title}</h2>
                 <p style={{ whiteSpace: 'pre-line', fontSize: '13px', lineHeight: 1.7, color: '#1e293b' }}>
-                  {currentSlide.content}
+                  {renderRich(currentSlide.content)}
                 </p>
 
                 {/* Key Takeaways */}
@@ -2158,7 +2159,7 @@ function CoursePlayer({
                     <b>KEY TAKEAWAYS FOR {course.grade.toUpperCase()}</b>
                     <ul>
                       {currentSlide.keyPoints.map((pt, pIdx) => (
-                        <li key={pIdx}>{pt}</li>
+                        <li key={pIdx}>{renderRich(pt)}</li>
                       ))}
                     </ul>
                   </div>
@@ -2168,7 +2169,7 @@ function CoursePlayer({
                 {currentSlide.example && (
                   <div className="example-box">
                     <b>REAL WORLD EXAMPLE & ANALOGY</b>
-                    {currentSlide.example}
+                    {renderRich(currentSlide.example)}
                   </div>
                 )}
 
@@ -2210,7 +2211,7 @@ function CoursePlayer({
                     <b style={{ display: 'block', marginBottom: '4px', color: '#78350f' }}>
                       🔍 REAL WORLD CASE STUDY:
                     </b>
-                    {currentSlide.caseStudy}
+                    {renderRich(currentSlide.caseStudy)}
                   </div>
                 )}
 
