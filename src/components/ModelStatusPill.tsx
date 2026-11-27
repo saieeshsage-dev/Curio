@@ -16,14 +16,14 @@ export const ModelStatusPill: React.FC<ModelStatusPillProps> = ({ status, onOpen
       onClick={onOpenHelp}
       title={
         isReady
-          ? `Connected to OpenRouter using ${status?.model || 'nvidia/nemotron-3.5-super-vl:free'}`
-          : 'OpenRouter API key needs to be configured in .env'
+          ? 'Curio AI is connected and ready'
+          : 'The AI service key needs to be configured in .env'
       }
     >
       <span className="model-dot" />
       <Cpu size={14} />
       <span className="model-name">
-        {isReady ? 'Nemotron 3.5 Super-VL' : 'Setup .env Key'}
+        {isReady ? 'Curio AI' : 'Setup .env Key'}
       </span>
       {isReady ? (
         <CheckCircle2 size={13} className="text-emerald-500" />

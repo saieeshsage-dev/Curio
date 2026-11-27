@@ -32,6 +32,25 @@ pnpm build
 pnpm start
 ```
 
+### 4. Android Companion App
+The Android app (`android/`, built with Capacitor) bundles the full Curio app, so it opens and works offline. Creating courses, the AI tutor and sync go through the Curio server.
+
+1. Copy `.env.android.example` to `.env.android` and set `VITE_API_BASE` to an address your phone can reach, e.g. your computer's Wi-Fi IP (`http://192.168.1.20:5173`) while `pnpm dev` is running, or a deployed `https://` URL. Users can change it later in the app under **Sync & Devices**.
+2. Build the debug APK. Gradle 8.14 needs **JDK 17–21** (it does not run on JDK 25), so point `JAVA_HOME` at one for the build:
+   ```powershell
+   $env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-21.0.13.21-hotspot'; pnpm android:apk
+   ```
+3. Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone (or `pnpm android:open` to run it from Android Studio).
+
+Plain `http://` server addresses are allowed for local development; use `https://` for a real deployment.
+
+### 5. Account Sync (website ↔ Android app)
+On the website, open **Sync & Devices** (cloud button in the top bar) → **Turn on sync**. You get a **Sync Key**; on the phone, choose **Link this device** (also offered on the welcome screen) and enter your Learner ID and Sync Key. No email or password is involved.
+
+- Each device works from its own local copy and syncs automatically a few seconds after changes, every minute, and when the app returns to the foreground.
+- Progress, XP and flashcard reviews only move forward; courses, notes and learning paths from both devices are combined (deletions are remembered); the enrolled list and profile follow the most recent edit.
+- Accounts are stored on the server in `data/sync-accounts.json` (git-ignored). Sync Keys are stored only as salted scrypt hashes, and repeated wrong guesses are throttled.
+
 ---
 
 ## ✨ Features

@@ -49,8 +49,11 @@ import {
   updateLearnerStreak,
 } from './services/storage';
 import { checkServerStatus, extractTextFromFile, generateCourseApi } from './services/api';
+import { apiUrl } from './services/apiBase';
+import { startAutoSync, SYNCED_EVENT } from './services/sync';
+import { SyncModal, SyncStatusButton } from './components/SyncModal';
 import { fireConfetti, fireStars } from './utils/confetti';
-import { renderRich } from './utils/richText';
+import { renderRich, RichContent } from './utils/richText';
 import { LearnerProfileModal } from './components/LearnerProfileModal';
 import { ModelStatusPill } from './components/ModelStatusPill';
 import { EnvNoticeBanner } from './components/EnvNoticeBanner';
@@ -85,6 +88,14 @@ const NAV_ITEMS = [
   { to: '/flashcards', label: 'Flashcards', icon: Layers },
 ];
 
+const BOTTOM_NAV_ITEMS = [
+  { to: '/', label: 'Home', icon: Home },
+  { to: '/paths', label: 'Paths', icon: MapIcon },
+  { to: '/create', label: 'Create', icon: Plus },
+  { to: '/learning', label: 'Learning', icon: BookOpen },
+  { to: '/flashcards', label: 'Cards', icon: Layers },
+];
+
 export default function App() {
   const [learner, setLearner] = useState<Learner | null>(() => {
     const saved = getSavedLearner();
@@ -115,6 +126,26 @@ export default function App() {
 
   useEffect(() => {
     refreshStatus();
+  }, []);
+
+  // Account sync: when merged data from another device lands in local storage,
+  // re-read everything and remount the current page so it shows the new data.
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncVersion, setSyncVersion] = useState(0);
+
+  useEffect(() => {
+    const reloadFromStorage = () => {
+      const saved = getSavedLearner();
+      setLearner(saved);
+      setCourses(getAllCourses());
+      setEnrolled(getEnrolledCourseIds());
+      setProgress(getCourseProgress());
+      setQuizAnswers(getQuizAnswers());
+      setSyncVersion((v) => v + 1);
+    };
+    window.addEventListener(SYNCED_EVENT, reloadFromStorage);
+    startAutoSync();
+    return () => window.removeEventListener(SYNCED_EVENT, reloadFromStorage);
   }, []);
 
   const notify = (msg: string) => {
@@ -151,9 +182,9 @@ export default function App() {
   const handleUpgradeAllCoursesWithAI = async () => {
     if (isUpgradingCourses) return;
     setIsUpgradingCourses(true);
-    notify('⚡ Nemotron 3.5 is analyzing and upgrading courses to Coursera & upGrad depth...');
+    notify('⚡ Curio AI is analyzing and upgrading courses to Coursera & upGrad depth...');
     try {
-      const res = await fetch('/api/upgrade-courses', {
+      const res = await fetch(apiUrl('/api/upgrade-courses'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -165,7 +196,7 @@ export default function App() {
         }
         setCourses(getAllCourses());
         fireStars();
-        notify(`✨ Successfully upgraded ${data.courses.length} courses to Coursera-depth with ${data.modelUsed || 'Nemotron 3.5'}!`);
+        notify(`✨ Successfully upgraded ${data.courses.length} courses to Coursera-depth with Curio AI!`);
       } else {
         notify('⚠️ Upgrade failed: ' + (data.error || 'Server error'));
       }
@@ -246,7 +277,7 @@ export default function App() {
     setLearner(updatedLearner);
 
     fireConfetti();
-    notify(`Course "${newCourse.title}" generated successfully with Nemotron 3.5 Super-VL! +100 XP 🎉`);
+    notify(`Course "${newCourse.title}" generated successfully with Curio AI! +100 XP 🎉`);
     navigate(`/course/${newCourse.id}`);
   };
 
@@ -277,7 +308,18 @@ export default function App() {
   };
 
   if (!learner) {
-    return <Welcome onStart={handleCreateLearner} />;
+    return (
+      <>
+        <Welcome onStart={handleCreateLearner} onLinkDevice={() => setSyncOpen(true)} />
+        <SyncModal learner={null} isOpen={syncOpen} onClose={() => setSyncOpen(false)} onNotify={notify} />
+        {toastMessage && (
+          <div role="status" className="toast">
+            <Sparkles size={16} />
+            {toastMessage}
+          </div>
+        )}
+      </>
+    );
   }
 
   return (
@@ -349,6 +391,22 @@ export default function App() {
 
       {mobileNav && <button aria-label="Close navigation" className="nav-scrim" onClick={() => setMobileNav(false)} />}
 
+      {/* Phone navigation: the main destinations as an app-style tab bar */}
+      <nav className="bottom-nav" aria-label="Main">
+        {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon }) => {
+          const active =
+            location.pathname === to || (to === '/learning' && location.pathname.startsWith('/course/'));
+          return (
+            <Link key={to} to={to} className={`bottom-nav-item ${active ? 'active' : ''} ${to === '/create' ? 'create' : ''}`}>
+              <span className="bottom-nav-icon">
+                <Icon size={to === '/create' ? 22 : 20} strokeWidth={2.2} />
+              </span>
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
       {/* Main App Content Area */}
       <main className="main-area">
         <header className="topbar">
@@ -371,12 +429,14 @@ export default function App() {
               status={serverStatus}
               onOpenHelp={() => {
                 if (serverStatus?.keyPresent) {
-                  notify(`Active AI Model: ${serverStatus.model} via OpenRouter`);
+                  notify('Curio AI is connected and ready to create courses!');
                 } else {
                   notify('Paste your OPENROUTER_API_KEY in the .env file to enable live AI generation!');
                 }
               }}
             />
+
+            <SyncStatusButton onClick={() => setSyncOpen(true)} />
 
             {/* XP Pill */}
             <div className="xp-pill" title="Total Experience Points">
@@ -396,7 +456,7 @@ export default function App() {
           </div>
         </header>
 
-        <div className="page-content">
+        <div className="page-content" key={syncVersion}>
           <Routes>
             <Route
               path="/"
@@ -557,6 +617,9 @@ export default function App() {
         onNotify={notify}
       />
 
+      {/* Account sync between the website and the Android app */}
+      <SyncModal learner={learner} isOpen={syncOpen} onClose={() => setSyncOpen(false)} onNotify={notify} />
+
       {/* Toast notifications */}
       {toastMessage && (
         <div role="status" className="toast">
@@ -571,7 +634,7 @@ export default function App() {
 // -------------------------------------------------------------
 // WELCOME SCREEN
 // -------------------------------------------------------------
-function Welcome({ onStart }: { onStart: (grade?: string) => void }) {
+function Welcome({ onStart, onLinkDevice }: { onStart: (grade?: string) => void; onLinkDevice: () => void }) {
   const [grade, setGrade] = useState('Grade 5');
 
   return (
@@ -602,7 +665,7 @@ function Welcome({ onStart }: { onStart: (grade?: string) => void }) {
         </h1>
         <p>
           Transform any study material, notes, or curiosity into an interactive, grade-tailored learning adventure
-          powered by Nemotron 3.5 Super-VL.
+          powered by Curio AI.
         </p>
 
         <label className="grade-picker">
@@ -620,13 +683,17 @@ function Welcome({ onStart }: { onStart: (grade?: string) => void }) {
           Let’s get curious <ChevronRight size={18} />
         </button>
 
+        <button className="text-link welcome-link" onClick={onLinkDevice}>
+          Already learning on another device? Link this device
+        </button>
+
         <div className="welcome-safe">
           <span>🔒</span> No sign-up required. Your unique Learner ID keeps your learning private and portable.
         </div>
       </div>
 
       <div className="welcome-footer">
-        Powered by nvidia/nemotron-3.5-super-vl:free <span>✦</span>
+        Powered by Curio AI <span>✦</span>
       </div>
     </main>
   );
@@ -712,7 +779,7 @@ function Dashboard({
                   color: '#6d28d9',
                   fontWeight: 600,
                 }}
-                title="Trigger Nemotron 3.5 Super-VL to upgrade all courses with Coursera & upGrad academic depth"
+                title="Trigger Curio AI to upgrade all courses with Coursera & upGrad academic depth"
               >
                 <Sparkles size={16} />
                 {isUpgrading ? 'Upgrading Curriculum...' : '⚡ AI Upgrade All Courses'}
@@ -803,6 +870,7 @@ function Dashboard({
 
       {/* Fast Stats Row */}
       <div
+        className="stat-row"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -999,7 +1067,7 @@ function CreateStudio({
     setFileName(selected.name);
     setErrorMsg('');
 
-    // Check if it's an image for Nemotron 3.5 Super-VL vision processing
+    // Check if it's an image for AI vision processing
     if (selected.type.startsWith('image/')) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -1082,7 +1150,7 @@ function CreateStudio({
         <span className="eyebrow">CURIO STUDIO</span>
         <h1>Turn any idea or notes into a course</h1>
         <p>
-          Bring your textbook pages, lecture notes, or curiosity questions. Nemotron 3.5 Super-VL will craft a
+          Bring your textbook pages, lecture notes, or curiosity questions. Curio AI will craft a
           personalized, grade-adapted course with interactive slides and quizzes.
         </p>
       </div>
@@ -1155,7 +1223,7 @@ function CreateStudio({
                       <span className="upload-icon success">✓</span>
                       <b>{fileName}</b>
                       {imageBase64 ? (
-                        <span>Multimodal visual diagram loaded for Nemotron Super-VL</span>
+                        <span>Multimodal visual diagram loaded for Curio AI</span>
                       ) : (
                         <span>{fileText ? `${fileText.length} characters extracted from document` : 'Document loaded'}</span>
                       )}
@@ -1182,7 +1250,7 @@ function CreateStudio({
                         EXTRACTED PDF / DOCUMENT CONTEXT ({fileText.length} chars)
                       </span>
                       <span style={{ fontSize: '10px', fontWeight: 700, color: '#16a34a' }}>
-                        ✓ Ready for Nemotron context
+                        ✓ Ready for Curio AI
                       </span>
                     </div>
                     <textarea
@@ -1292,7 +1360,7 @@ function CreateStudio({
               <div className="configuration-note">
                 <span>✨</span>
                 <p>
-                  Nemotron 3.5 Super-VL will tailor language, analogies, and quizzes specifically for <b>{grade}</b>.
+                  Curio AI will tailor language, analogies, and quizzes specifically for <b>{grade}</b>.
                 </p>
               </div>
             </div>
@@ -1324,11 +1392,11 @@ function CreateStudio({
           >
             {generating ? (
               <>
-                <span className="spinner" /> Generating Course with Nemotron...
+                <span className="spinner" /> Generating Course with Curio AI...
               </>
             ) : (
               <>
-                Generate Course with Nemotron 3.5 Super-VL <ChevronRight size={17} />
+                Generate Course with Curio AI <ChevronRight size={17} />
               </>
             )}
           </button>
@@ -1341,7 +1409,7 @@ function CreateStudio({
           </div>
           <h3>AI Educational Transformation</h3>
           <p>
-            Curio uses OpenRouter’s <b>nvidia/nemotron-3.5-super-vl:free</b> multimodal model to read your study notes
+            <b>Curio AI</b> reads your study notes
             and diagrams, constructing structured lessons, fun facts, and interactive quizzes.
           </p>
           <div className="aside-list">
@@ -1362,7 +1430,7 @@ function CreateStudio({
           <div className="generation-box">
             <div className="gen-spinner" />
             <h3>Transforming Your Material</h3>
-            <p>Using nvidia/nemotron-3.5-super-vl:free for {grade}</p>
+            <p>Curio AI is tailoring it for {grade}</p>
 
             <div className="gen-step-list">
               <div
@@ -1500,7 +1568,7 @@ function DiscoverPage({
                   fontWeight: 600,
                 }}
               >
-                nvidia/nemotron-3.5-super-vl:free
+                Curio AI
               </span>
             </div>
             <p style={{ margin: 0, color: '#5b21b6', fontSize: '0.85rem', lineHeight: 1.4 }}>
@@ -1559,7 +1627,7 @@ function DiscoverPage({
         <div>
           <b>A thriving universe of self-paced learning</b>
           <p>
-            Courses generated with Nemotron 3.5 Super-VL can be enrolled into independently. Your progress is saved
+            Courses generated with Curio AI can be enrolled into independently. Your progress is saved
             exclusively to your learner profile.
           </p>
         </div>
@@ -2149,9 +2217,10 @@ function CoursePlayer({
                 </div>
 
                 <h2>{currentSlide.title}</h2>
-                <p style={{ whiteSpace: 'pre-line', fontSize: '13px', lineHeight: 1.7, color: '#1e293b' }}>
-                  {renderRich(currentSlide.content)}
-                </p>
+                <RichContent
+                  text={currentSlide.content}
+                  style={{ fontSize: '13px', lineHeight: 1.7, color: '#1e293b' }}
+                />
 
                 {/* Key Takeaways */}
                 {currentSlide.keyPoints && currentSlide.keyPoints.length > 0 && (
@@ -2211,7 +2280,7 @@ function CoursePlayer({
                     <b style={{ display: 'block', marginBottom: '4px', color: '#78350f' }}>
                       🔍 REAL WORLD CASE STUDY:
                     </b>
-                    {renderRich(currentSlide.caseStudy)}
+                    <RichContent text={currentSlide.caseStudy} />
                   </div>
                 )}
 

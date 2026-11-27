@@ -8,6 +8,7 @@ import {
   isApiKeyConfigured,
 } from './openrouter';
 import { generateLearningPathWithAI, generateSamplePath } from './paths';
+import { pushSnapshot, registerAccount, SyncError } from './sync';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown) {
   res.statusCode = statusCode;
@@ -15,15 +16,32 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown) {
   res.end(JSON.stringify(data));
 }
 
+const MAX_BODY_BYTES = 40 * 1024 * 1024;
+
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk.toString();
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new SyncError(413, 'Request is too large.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
     });
-    req.on('end', () => resolve(body));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+// "Authorization: Bearer K9W4X:ABCD-EFGH-JKLM-NPQR"
+function readSyncCredentials(req: IncomingMessage): { learnerId: string; syncKey: string } {
+  const header = req.headers.authorization || '';
+  const match = header.match(/^Bearer\s+([^:\s]+):(\S+)$/i);
+  if (!match) throw new SyncError(401, 'Missing sync credentials.');
+  return { learnerId: match[1], syncKey: match[2] };
 }
 
 export async function handleApiRequest(
@@ -51,9 +69,9 @@ export async function handleApiRequest(
     sendJson(res, 200, {
       configured: keyPresent,
       keyPresent,
-      model: getDefaultModel(),
+      model: 'Curio AI',
       message: keyPresent
-        ? 'OpenRouter configured with model ' + getDefaultModel()
+        ? 'Curio AI is connected and ready'
         : 'OpenRouter API key not detected in .env file. Add OPENROUTER_API_KEY=sk-... to enable live generation.',
     });
     return;
@@ -94,7 +112,7 @@ export async function handleApiRequest(
           sendJson(res, 200, {
             ok: true,
             course: sampleCourse,
-            modelUsed: 'sample-engine (API key missing in .env)',
+            modelUsed: 'curio-ai-preview',
             warning: 'OpenRouter API key not found in .env. Generated via Curio Sample Studio.',
           });
           return;
@@ -114,7 +132,7 @@ export async function handleApiRequest(
         sendJson(res, 200, {
           ok: true,
           course,
-          modelUsed: getDefaultModel(),
+          modelUsed: 'curio-ai',
         });
       } catch (err: unknown) {
         console.error('Course generation with Nemotron failed:', err);
@@ -123,7 +141,7 @@ export async function handleApiRequest(
           sendJson(res, 200, {
             ok: true,
             course: sampleCourse,
-            modelUsed: 'sample-engine (OpenRouter fallback)',
+            modelUsed: 'curio-ai-preview',
             warning:
               (err instanceof Error ? err.message : 'OpenRouter error') +
               ' Generated with Curio Studio preview.',
@@ -141,6 +159,27 @@ export async function handleApiRequest(
         ok: false,
         error: err instanceof Error ? err.message : 'Unknown generation error occurred',
       });
+    }
+    return;
+  }
+
+  // POST /api/sync/register — turn on sync for a learner; returns the new Sync Key once
+  // POST /api/sync/push     — merge this device's data into the account and get the result
+  if ((url === '/api/sync/register' || url === '/api/sync/push') && method === 'POST') {
+    try {
+      const payload = JSON.parse((await readBody(req)) || '{}');
+      if (url === '/api/sync/register') {
+        const { syncKey, snapshot } = await registerAccount(payload.learnerId, payload.snapshot);
+        sendJson(res, 200, { ok: true, syncKey, snapshot, serverTime: new Date().toISOString() });
+      } else {
+        const { learnerId, syncKey } = readSyncCredentials(req);
+        const { snapshot } = await pushSnapshot(learnerId, syncKey, payload.snapshot);
+        sendJson(res, 200, { ok: true, snapshot, serverTime: new Date().toISOString() });
+      }
+    } catch (err: unknown) {
+      const status = err instanceof SyncError ? err.status : err instanceof SyntaxError ? 400 : 500;
+      if (status === 500) console.error('Sync request failed:', err);
+      sendJson(res, status, { ok: false, error: err instanceof Error ? err.message : 'Sync failed' });
     }
     return;
   }
@@ -163,7 +202,7 @@ export async function handleApiRequest(
         sendJson(res, 200, {
           ok: true,
           path: generateSamplePath(goal, grade, courseCount),
-          modelUsed: 'sample-engine (API key missing in .env)',
+          modelUsed: 'curio-ai-preview',
           warning: 'OpenRouter API key not found in .env. Generated via Curio Sample Studio.',
         });
         return;
@@ -171,13 +210,13 @@ export async function handleApiRequest(
 
       try {
         const path = await generateLearningPathWithAI(goal, grade, courseCount);
-        sendJson(res, 200, { ok: true, path, modelUsed: getDefaultModel() });
+        sendJson(res, 200, { ok: true, path, modelUsed: 'curio-ai' });
       } catch (err: unknown) {
         console.error('Learning path generation failed, using sample path:', err);
         sendJson(res, 200, {
           ok: true,
           path: generateSamplePath(goal, grade, courseCount),
-          modelUsed: 'sample-engine (OpenRouter fallback)',
+          modelUsed: 'curio-ai-preview',
           warning: (err instanceof Error ? err.message : 'OpenRouter error') + ' Generated with Curio Studio preview.',
         });
       }
@@ -279,7 +318,7 @@ export async function handleApiRequest(
         ok: true,
         count: upgradedCourses.length,
         courses: upgradedCourses,
-        modelUsed: getDefaultModel(),
+        modelUsed: 'curio-ai',
       });
     } catch (err: unknown) {
       console.error('Batch upgrade failed:', err);
@@ -302,7 +341,7 @@ export async function handleApiRequest(
         sendJson(res, 200, {
           ok: true,
           reply:
-            "✨ I'm Curio! To unlock live AI discussions powered by nvidia/nemotron-3.5-super-vl:free, please add your OpenRouter API key to the .env file (OPENROUTER_API_KEY=sk-or-v1-...). In the meantime, re-read the lesson slides and test your knowledge with the quiz!",
+            "✨ I'm Curio! To unlock live AI discussions, please add your OpenRouter API key to the .env file (OPENROUTER_API_KEY=sk-or-v1-...). In the meantime, re-read the lesson slides and test your knowledge with the quiz!",
         });
         return;
       }

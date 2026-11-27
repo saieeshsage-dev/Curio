@@ -210,7 +210,7 @@ export function CourseSyllabusModal({
                   {course.instructorRole || 'Curio Senior Faculty & AI Curriculum Engine'}
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748b' }}>
-                  Engineered with OpenRouter nvidia/nemotron-3.5-super-vl:free · Source: {course.sourceNote || 'Curio Verified Curriculum'}
+                  Engineered with Curio AI · Source: {course.sourceNote || 'Curio Verified Curriculum'}
                 </div>
               </div>
             </div>

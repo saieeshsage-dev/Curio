@@ -18,6 +18,73 @@ const CUSTOM_COURSES_KEY = 'curio-custom-courses';
 const QUIZ_ANSWERS_KEY = 'curio-quiz-answers';
 const NOTES_KEY = 'curio-learner-notes';
 const CERTIFICATES_KEY = 'curio-certificates';
+const SYNC_META_KEY = 'curio-sync-meta';
+const TOMBSTONES_KEY = 'curio-sync-tombstones';
+
+// Snapshot collection name -> localStorage key, for everything that syncs
+export const SYNCED_KEYS = {
+  learner: LEARNER_KEY,
+  enrolled: ENROLLED_KEY,
+  progress: PROGRESS_KEY,
+  customCourses: CUSTOM_COURSES_KEY,
+  quizAnswers: QUIZ_ANSWERS_KEY,
+  notes: NOTES_KEY,
+  certificates: CERTIFICATES_KEY,
+  paths: PATHS_KEY,
+  srs: SRS_KEY,
+  dailyChallenge: DAILY_CHALLENGE_KEY,
+} as const;
+export const SYNC_META_STORAGE_KEY = SYNC_META_KEY;
+export const TOMBSTONES_STORAGE_KEY = TOMBSTONES_KEY;
+export const LOCAL_CHANGE_EVENT = 'curio-local-change';
+
+const COLLECTION_BY_KEY: Record<string, string> = Object.fromEntries(
+  Object.entries(SYNCED_KEYS).map(([collection, key]) => [key, collection])
+);
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// Every app write goes through here so sync knows which collections changed
+// on this device, and when.
+function writeKey(key: string, value: string): void {
+  // XP and streak updates rewrite the learner record constantly; only a real
+  // profile edit should make this device's name/avatar/grade win a merge.
+  const isProfileEdit = key !== LEARNER_KEY || profileChanged(localStorage.getItem(key), value);
+  localStorage.setItem(key, value);
+  const collection = COLLECTION_BY_KEY[key];
+  if (!collection) return;
+  if (isProfileEdit) {
+    const meta = readJson<Record<string, string>>(SYNC_META_KEY, {});
+    meta[collection] = new Date().toISOString();
+    localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta));
+  }
+  window.dispatchEvent(new Event(LOCAL_CHANGE_EVENT));
+}
+
+function profileChanged(prevRaw: string | null, nextRaw: string): boolean {
+  try {
+    if (!prevRaw) return true;
+    const prev = JSON.parse(prevRaw) as Partial<Learner>;
+    const next = JSON.parse(nextRaw) as Partial<Learner>;
+    return prev.name !== next.name || prev.avatar !== next.avatar || prev.grade !== next.grade;
+  } catch {
+    return true;
+  }
+}
+
+function addTombstone(tombstone: string): void {
+  const all = readJson<string[]>(TOMBSTONES_KEY, []);
+  if (!all.includes(tombstone)) {
+    localStorage.setItem(TOMBSTONES_KEY, JSON.stringify([...all, tombstone]));
+  }
+}
 
 export const STARTER_COURSES: Course[] = [
 {
@@ -43,7 +110,7 @@ export const STARTER_COURSES: Course[] = [
     ],
     skillsGained: ['Planetary Science', 'Orbital Mechanics Intuition', 'Comparative Planetology', 'Scientific Reasoning'],
     prerequisites: ['Foundational curiosity in physical science'],
-    instructorRole: 'Curio Senior Science Faculty & Nemotron 3.5 Super-VL',
+    instructorRole: 'Curio Senior Science Faculty & Curio AI',
     modules: [
       {
         id: 'mod-1',
@@ -344,7 +411,7 @@ export const STARTER_COURSES: Course[] = [
   ],
   "creatorId": "curio-faculty",
   "createdAt": "2026-01-01T00:00:00Z",
-  "sourceNote": "Nemotron 3.5 Super-VL Adaptive Curriculum",
+  "sourceNote": "Curio AI Adaptive Curriculum",
   "isCommunity": true,
   "learningObjectives": [
     "Master fundamental principles and frameworks of Fraction Quest: Pizza, Portions & Proportional Reasoning",
@@ -361,7 +428,7 @@ export const STARTER_COURSES: Course[] = [
   "prerequisites": [
     "Foundational curiosity in Maths"
   ],
-  "instructorRole": "Curio Senior Faculty & Nemotron 3.5 Super-VL",
+  "instructorRole": "Curio Senior Faculty & Curio AI",
   "modules": [
     {
       "id": "mod-1",
@@ -815,7 +882,7 @@ export const STARTER_COURSES: Course[] = [
   ],
   "creatorId": "curio-faculty",
   "createdAt": "2026-01-01T00:00:00Z",
-  "sourceNote": "Nemotron 3.5 Super-VL University Series",
+  "sourceNote": "Curio AI University Series",
   "isCommunity": true,
   "learningObjectives": [
     "Master fundamental principles and frameworks of Astrophysics & Orbital Mechanics",
@@ -832,7 +899,7 @@ export const STARTER_COURSES: Course[] = [
   "prerequisites": [
     "Foundational curiosity in Space & Science"
   ],
-  "instructorRole": "Curio Senior Faculty & Nemotron 3.5 Super-VL",
+  "instructorRole": "Curio Senior Faculty & Curio AI",
   "modules": [
     {
       "id": "mod-1",
@@ -1319,7 +1386,7 @@ export const STARTER_COURSES: Course[] = [
   ],
   "creatorId": "curio-faculty",
   "createdAt": "2026-01-01T00:00:00Z",
-  "sourceNote": "Nemotron 3.5 Super-VL Life Sciences Series",
+  "sourceNote": "Curio AI Life Sciences Series",
   "isCommunity": true,
   "learningObjectives": [
     "Master fundamental principles and frameworks of Photosynthesis & Molecular Machinery of Life",
@@ -1336,7 +1403,7 @@ export const STARTER_COURSES: Course[] = [
   "prerequisites": [
     "Foundational curiosity in Nature & Biology"
   ],
-  "instructorRole": "Curio Senior Faculty & Nemotron 3.5 Super-VL",
+  "instructorRole": "Curio Senior Faculty & Curio AI",
   "modules": [
     {
       "id": "mod-1",
@@ -1862,7 +1929,7 @@ export function getSavedLearner(): Learner | null {
 
 export function saveLearner(learner: Learner): void {
   try {
-    localStorage.setItem(LEARNER_KEY, JSON.stringify(learner));
+    writeKey(LEARNER_KEY, JSON.stringify(learner));
   } catch (err) {
     console.error('Failed to save learner:', err);
   }
@@ -1947,7 +2014,7 @@ export function getEnrolledCourseIds(): string[] {
 
 export function saveEnrolledCourseIds(ids: string[]): void {
   try {
-    localStorage.setItem(ENROLLED_KEY, JSON.stringify(ids));
+    writeKey(ENROLLED_KEY, JSON.stringify(ids));
   } catch (err) {
     console.error('Failed to save enrolled courses:', err);
   }
@@ -1964,16 +2031,25 @@ export function getCourseProgress(): Record<string, number> {
 
 export function saveCourseProgress(progress: Record<string, number>): void {
   try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    writeKey(PROGRESS_KEY, JSON.stringify(progress));
   } catch (err) {
     console.error('Failed to save progress:', err);
   }
 }
 
+// Courses saved by older versions carry the underlying model's name in their
+// attribution fields; show the product name instead.
+const MODEL_NAME_RE = /nvidia\/[\w.:-]+|Nemotron(?: \d+(?:\.\d+)?)?(?:[ -]Super-VL)?/gi;
+
+function scrubModelNames(course: Course): Course {
+  const clean = (s?: string) => (s ? s.replace(MODEL_NAME_RE, 'Curio AI') : s);
+  return { ...course, sourceNote: clean(course.sourceNote), instructorRole: clean(course.instructorRole) };
+}
+
 export function getCustomCourses(): Course[] {
   try {
     const raw = localStorage.getItem(CUSTOM_COURSES_KEY);
-    return raw ? (JSON.parse(raw) as Course[]) : [];
+    return raw ? (JSON.parse(raw) as Course[]).map(scrubModelNames) : [];
   } catch {
     return [];
   }
@@ -1984,7 +2060,7 @@ export function saveCustomCourse(course: Course): void {
     const existing = getCustomCourses();
     const filtered = existing.filter((c) => c.id !== course.id);
     const updated = [course, ...filtered];
-    localStorage.setItem(CUSTOM_COURSES_KEY, JSON.stringify(updated));
+    writeKey(CUSTOM_COURSES_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to save custom course:', err);
   }
@@ -2011,7 +2087,7 @@ export function saveQuizAnswer(courseId: string, questionId: string, selectedOpt
     const all = getQuizAnswers();
     if (!all[courseId]) all[courseId] = {};
     all[courseId][questionId] = selectedOptionIndex;
-    localStorage.setItem(QUIZ_ANSWERS_KEY, JSON.stringify(all));
+    writeKey(QUIZ_ANSWERS_KEY, JSON.stringify(all));
   } catch (err) {
     console.error('Failed to save quiz answer:', err);
   }
@@ -2047,7 +2123,7 @@ export function saveLearnerNote(note: Omit<LearnerNote, 'id' | 'createdAt'> & { 
   const filtered = existing.filter((n) => n.id !== newNote.id);
   const updated = [newNote, ...filtered];
   try {
-    localStorage.setItem(NOTES_KEY, JSON.stringify(updated));
+    writeKey(NOTES_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to save learner note:', err);
   }
@@ -2056,9 +2132,10 @@ export function saveLearnerNote(note: Omit<LearnerNote, 'id' | 'createdAt'> & { 
 
 export function deleteLearnerNote(noteId: string): void {
   try {
+    addTombstone(`note:${noteId}`);
     const existing = getLearnerNotes();
     const updated = existing.filter((n) => n.id !== noteId);
-    localStorage.setItem(NOTES_KEY, JSON.stringify(updated));
+    writeKey(NOTES_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to delete learner note:', err);
   }
@@ -2086,7 +2163,7 @@ export function saveCourseCertificate(cert: CourseCertificate): void {
     const all = getAllCertificates();
     const filtered = all.filter((c) => c.courseId !== cert.courseId);
     const updated = [cert, ...filtered];
-    localStorage.setItem(CERTIFICATES_KEY, JSON.stringify(updated));
+    writeKey(CERTIFICATES_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to save certificate:', err);
   }
@@ -2109,7 +2186,7 @@ export function saveLearningPath(path: LearningPath): void {
   try {
     const all = getLearningPaths();
     const filtered = all.filter((p) => p.id !== path.id);
-    localStorage.setItem(PATHS_KEY, JSON.stringify([path, ...filtered]));
+    writeKey(PATHS_KEY, JSON.stringify([path, ...filtered]));
   } catch (err) {
     console.error('Failed to save learning path:', err);
   }
@@ -2117,8 +2194,9 @@ export function saveLearningPath(path: LearningPath): void {
 
 export function deleteLearningPath(pathId: string): void {
   try {
+    addTombstone(`path:${pathId}`);
     const all = getLearningPaths();
-    localStorage.setItem(PATHS_KEY, JSON.stringify(all.filter((p) => p.id !== pathId)));
+    writeKey(PATHS_KEY, JSON.stringify(all.filter((p) => p.id !== pathId)));
   } catch (err) {
     console.error('Failed to delete learning path:', err);
   }
@@ -2135,7 +2213,7 @@ export function markBlueprintGenerated(pathId: string, blueprintId: string, cour
           }
         : p
     );
-    localStorage.setItem(PATHS_KEY, JSON.stringify(updated));
+    writeKey(PATHS_KEY, JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.error('Failed to update learning path blueprint:', err);
@@ -2160,7 +2238,7 @@ export function saveSrsState(state: CardSrsState): Record<string, CardSrsState> 
   try {
     const all = getSrsStates();
     const updated = { ...all, [state.cardId]: state };
-    localStorage.setItem(SRS_KEY, JSON.stringify(updated));
+    writeKey(SRS_KEY, JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.error('Failed to save SRS state:', err);
@@ -2183,7 +2261,7 @@ export function getDailyChallengeState(): DailyChallengeState | null {
 
 export function saveDailyChallengeState(state: DailyChallengeState): void {
   try {
-    localStorage.setItem(DAILY_CHALLENGE_KEY, JSON.stringify(state));
+    writeKey(DAILY_CHALLENGE_KEY, JSON.stringify(state));
   } catch (err) {
     console.error('Failed to save daily challenge state:', err);
   }

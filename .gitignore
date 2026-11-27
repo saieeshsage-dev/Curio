@@ -6,3 +6,5 @@ dist
 *.log
 .dyad/
 tsconfig.tsbuildinfo
+data/
+.env.android

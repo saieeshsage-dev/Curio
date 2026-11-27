@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Bot, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import type { TutorChatMessage } from '../types';
 import { sendTutorChatMessage } from '../services/api';
+import { RichContent } from '../utils/richText';
 
 interface TutorDrawerProps {
   courseTitle: string;
@@ -90,7 +91,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
           <h4>
             <Sparkles size={16} /> Curio Learning Companion
           </h4>
-          <span>Powered by Nemotron 3.5 Super-VL · {grade}</span>
+          <span>Powered by Curio AI · {grade}</span>
         </div>
         <button className="tutor-close" onClick={onClose} aria-label="Close Curio Tutor">
           <X size={18} />
@@ -100,7 +101,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
       <div className="tutor-messages">
         {messages.map((m, idx) => (
           <div key={idx} className={`tutor-bubble ${m.role}`}>
-            {m.content}
+            {m.role === 'assistant' ? <RichContent text={m.content} className="compact" /> : m.content}
           </div>
         ))}
 

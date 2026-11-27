@@ -21,8 +21,7 @@ export const EnvNoticeBanner: React.FC<EnvNoticeBannerProps> = ({ status, onRefr
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <Key size={14} className="text-amber-600 flex-shrink-0" />
         <span>
-          <b>OpenRouter Key Setup:</b> To generate live courses with{' '}
-          <code>nvidia/nemotron-3.5-super-vl:free</code>, paste your API key into{' '}
+          <b>AI Setup:</b> To enable live AI course generation, paste your OpenRouter API key into{' '}
           <code>.env</code> in the project root: <code>OPENROUTER_API_KEY=sk-or-v1-...</code>
         </span>
       </div>

@@ -6,10 +6,11 @@ import type {
   ServerStatusResponse,
   TutorChatRequest,
 } from '../types';
+import { apiUrl } from './apiBase';
 
 export async function checkServerStatus(): Promise<ServerStatusResponse> {
   try {
-    const res = await fetch('/api/status');
+    const res = await fetch(apiUrl('/api/status'));
     if (!res.ok) {
       throw new Error(`Server returned status ${res.status}`);
     }
@@ -18,7 +19,7 @@ export async function checkServerStatus(): Promise<ServerStatusResponse> {
     return {
       configured: false,
       keyPresent: false,
-      model: 'nvidia/nemotron-3.5-super-vl:free',
+      model: 'Curio AI',
       message: err instanceof Error ? err.message : 'Unable to connect to server API',
     };
   }
@@ -45,7 +46,7 @@ export async function extractTextFromFile(file: File): Promise<string> {
         const result = reader.result as string;
         // strip data:...;base64, prefix
         const base64 = result.includes(',') ? result.split(',')[1] : result;
-        const res = await fetch('/api/extract-text', {
+        const res = await fetch(apiUrl('/api/extract-text'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -72,7 +73,7 @@ export async function generateCourseApi(
   req: GenerationRequest,
   allowFallback = true
 ): Promise<{ course: Course; modelUsed: string; warning?: string }> {
-  const res = await fetch('/api/generate-course', {
+  const res = await fetch(apiUrl('/api/generate-course'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -88,7 +89,7 @@ export async function generateCourseApi(
 
   return {
     course: data.course as Course,
-    modelUsed: data.modelUsed || 'nvidia/nemotron-3.5-super-vl:free',
+    modelUsed: data.modelUsed || 'curio-ai',
     warning: data.warning,
   };
 }
@@ -96,7 +97,7 @@ export async function generateCourseApi(
 export async function generatePathApi(
   req: PathGenerationRequest
 ): Promise<{ path: LearningPath; modelUsed: string; warning?: string }> {
-  const res = await fetch('/api/generate-path', {
+  const res = await fetch(apiUrl('/api/generate-path'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
@@ -109,13 +110,13 @@ export async function generatePathApi(
 
   return {
     path: data.path as LearningPath,
-    modelUsed: data.modelUsed || 'nvidia/nemotron-3.5-super-vl:free',
+    modelUsed: data.modelUsed || 'curio-ai',
     warning: data.warning,
   };
 }
 
 export async function sendTutorChatMessage(req: TutorChatRequest): Promise<string> {
-  const res = await fetch('/api/tutor-chat', {
+  const res = await fetch(apiUrl('/api/tutor-chat'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
