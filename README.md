@@ -40,7 +40,13 @@ The Android app (`android/`, built with Capacitor) bundles the full Curio app, s
 ### 5. iOS App (iPhone & iPad)
 The iOS app (`ios/`, Capacitor, Swift Package Manager — no CocoaPods) is the same app with the same Supabase backend and account sync. Bundle ID `app.curio.learninguniverse`, minimum iOS 15.
 
-Building needs **a Mac with Xcode** (Apple does not allow iOS builds on Windows):
+**Build without a Mac (GitHub Actions):** the workflow `.github/workflows/ios.yml` builds the app on a GitHub-hosted Mac whenever app code is pushed to `main` (or on demand from the repository's **Actions → iOS build → Run workflow**). Download the `curio-ios-…` artifact from the run:
+- `Curio-unsigned.ipa` — the iPhone build. iPhones only install signed apps, so sign it on Windows with a sideloading tool and your Apple ID (a free Apple ID works; installs expire after 7 days and need re-signing), or set up signing in CI with a paid Apple Developer account for TestFlight.
+- `Curio-simulator.zip` — `App.app` for the iOS Simulator on a Mac.
+
+macOS runner minutes count extra against the GitHub Actions allowance on private repositories.
+
+**Build on a Mac with Xcode:**
 1. On the Mac: `pnpm install`, then `pnpm build:ios` (builds the web app and copies it into `ios/`).
 2. `pnpm ios:open` opens the project in Xcode.
 3. In Xcode, select the **App** target → **Signing & Capabilities** → choose your Team (a free Apple ID can run it on your own iPhone for 7 days; an Apple Developer Program membership is needed for TestFlight and the App Store).
