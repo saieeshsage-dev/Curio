@@ -8,3 +8,7 @@ dist
 tsconfig.tsbuildinfo
 data/
 .env.android
+
+# Private planning documents (kept locally, never published)
+Build Specification.docx
+Build Specification.pdf
