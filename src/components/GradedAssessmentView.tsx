@@ -351,7 +351,7 @@ export function GradedAssessmentView({
                         fontWeight: isChosen || (submitted && isAnswerKey) ? 700 : 500,
                         textAlign: 'left',
                         cursor: submitted ? 'default' : 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <span
@@ -448,7 +448,7 @@ export function GradedAssessmentView({
               alignItems: 'center',
               gap: '8px',
               boxShadow: isComplete ? '0 4px 14px rgba(79, 70, 229, 0.35)' : 'none',
-              transition: 'all 0.2s ease',
+              transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
             }}
           >
             Submit Assessment <ChevronRight size={16} />

@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { Course } from '../types';
+import { useLastValue, usePresence } from '../utils/usePresence';
 
 interface CourseSyllabusModalProps {
   course: Course | null;
@@ -22,13 +23,15 @@ interface CourseSyllabusModalProps {
 }
 
 export function CourseSyllabusModal({
-  course,
+  course: current,
   isOpen,
   isEnrolled,
   onClose,
   onEnrollAndStart,
 }: CourseSyllabusModalProps) {
-  if (!isOpen || !course) return null;
+  const { mounted, closing } = usePresence(isOpen && Boolean(current));
+  const course = useLastValue(current);
+  if (!mounted || !course) return null;
 
   const totalLessons = course.lessons.length;
   const totalSlides = course.lessons.reduce((acc, l) => acc + (l.slides?.length || 1), 0);
@@ -51,7 +54,7 @@ export function CourseSyllabusModal({
     : [course.subject, 'Critical Thinking', 'Scientific Reasoning', `${course.grade} Curriculum`];
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className={`modal-backdrop ${closing ? 'is-closing' : ''}`} onClick={onClose} role="dialog" aria-modal="true">
       <div
         className="syllabus-modal-content"
         onClick={(e) => e.stopPropagation()}

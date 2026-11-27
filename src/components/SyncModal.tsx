@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Cloud, CloudOff, Copy, Eye, EyeOff, Link2, RefreshCw, Server, Smartphone, X } from 'lucide-react';
 import type { Learner } from '../types';
 import { getApiBase, isNativeApp, setApiBase } from '../services/apiBase';
+import { usePresence } from '../utils/usePresence';
 import {
   disconnectDevice,
   enableSync,
@@ -53,7 +54,8 @@ export function SyncModal({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  const { mounted, closing } = usePresence(isOpen);
+  if (!mounted) return null;
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -121,7 +123,7 @@ export function SyncModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className={`modal-overlay ${closing ? 'is-closing' : ''}`} onClick={onClose}>
       <div className="modal-content sync-modal" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close sync settings">
           <X size={18} />

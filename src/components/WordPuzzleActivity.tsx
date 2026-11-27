@@ -115,7 +115,7 @@ export const WordPuzzleActivity: React.FC<WordPuzzleActivityProps> = ({ puzzles,
                 display: 'grid',
                 placeItems: 'center',
                 cursor: letterObj ? 'pointer' : 'default',
-                transition: '0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
               }}
             >
               {letterObj?.letter || ''}

@@ -3,6 +3,7 @@ import { Bot, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import type { TutorChatMessage } from '../types';
 import { sendTutorChatMessage } from '../services/api';
 import { RichContent } from '../utils/richText';
+import { usePresence } from '../utils/usePresence';
 
 interface TutorDrawerProps {
   courseTitle: string;
@@ -75,7 +76,9 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     }
   };
 
-  if (!isOpen) {
+  const { mounted, closing } = usePresence(isOpen);
+
+  if (!mounted) {
     return (
       <button className="tutor-toggle-btn" onClick={onOpen} aria-label="Open AI Learning Companion">
         <Sparkles size={16} />
@@ -85,7 +88,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   }
 
   return (
-    <div className="tutor-drawer">
+    <div className={`tutor-drawer ${closing ? 'is-closing' : ''}`}>
       <div className="tutor-header">
         <div>
           <h4>

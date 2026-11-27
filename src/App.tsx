@@ -148,9 +148,15 @@ export default function App() {
     return () => window.removeEventListener(SYNCED_EVENT, reloadFromStorage);
   }, []);
 
+  // Each message gets its own full display time (and replays the toast
+  // animation); a previous message's timer can no longer cut it short.
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [toastKey, setToastKey] = useState(0);
   const notify = (msg: string) => {
+    clearTimeout(toastTimer.current);
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3200);
+    setToastKey((k) => k + 1);
+    toastTimer.current = setTimeout(() => setToastMessage(''), 3200);
   };
 
   const handleOpenCertificate = (targetCourse: Course) => {
@@ -311,7 +317,7 @@ export default function App() {
         <Welcome onStart={handleCreateLearner} onLinkDevice={() => setSyncOpen(true)} />
         <SyncModal learner={null} isOpen={syncOpen} onClose={() => setSyncOpen(false)} onNotify={notify} />
         {toastMessage && (
-          <div role="status" className="toast">
+          <div role="status" className="toast" key={toastKey}>
             <Sparkles size={16} />
             {toastMessage}
           </div>
@@ -455,6 +461,7 @@ export default function App() {
         </header>
 
         <div className="page-content" key={syncVersion}>
+          <div className="page-transition" key={location.pathname}>
           <Routes>
             <Route
               path="/"
@@ -581,6 +588,7 @@ export default function App() {
               }
             />
           </Routes>
+          </div>
         </div>
       </main>
 
@@ -620,7 +628,7 @@ export default function App() {
 
       {/* Toast notifications */}
       {toastMessage && (
-        <div role="status" className="toast">
+        <div role="status" className="toast" key={toastKey}>
           <Sparkles size={16} />
           {toastMessage}
         </div>
@@ -2209,7 +2217,7 @@ function CoursePlayer({
               )}
 
               {/* Slide Card Content */}
-              <div className="slide-card">
+              <div className="slide-card slide-enter" key={`${lessonIndex}-${slideIndex}`}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                   <span style={{ fontSize: '10px', fontWeight: 800, color: '#7c3aed', letterSpacing: '0.6px' }}>
                     PART {slideIndex + 1} OF {slides.length} · {lesson.readingMinutes ? `~${lesson.readingMinutes} MIN READ` : 'STUDY NOTE'}

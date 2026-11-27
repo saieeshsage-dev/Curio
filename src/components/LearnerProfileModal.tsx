@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Award, Check, Copy, Sparkles, User, X } from 'lucide-react';
 import type { Learner } from '../types';
 import { saveLearner } from '../services/storage';
+import { usePresence } from '../utils/usePresence';
 
 interface LearnerProfileModalProps {
   learner: Learner;
@@ -27,7 +28,8 @@ export const LearnerProfileModal: React.FC<LearnerProfileModalProps> = ({
   const [grade, setGrade] = useState(learner.grade);
   const [copied, setCopied] = useState(false);
 
-  if (!isOpen) return null;
+  const { mounted, closing } = usePresence(isOpen);
+  if (!mounted) return null;
 
   const handleCopyId = () => {
     navigator.clipboard.writeText(learner.id);
@@ -50,7 +52,7 @@ export const LearnerProfileModal: React.FC<LearnerProfileModalProps> = ({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className={`modal-overlay ${closing ? 'is-closing' : ''}`} onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close profile">
           <X size={18} />
