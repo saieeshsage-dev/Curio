@@ -35,7 +35,7 @@ export function SmartReviewCard({
     onNotify('🧠 AI is building a personalized review course around your tricky concepts...');
     try {
       const req = buildReviewGenerationRequest(weak, learner.grade);
-      const { course, warning } = await generateCourseApi(req, true);
+      const { course, warning } = await generateCourseApi(req);
       course.id = 'smart-review-' + Date.now().toString(36);
       course.icon = '🧠';
       course.sourceNote = 'Smart Review — auto-generated from your quiz results';

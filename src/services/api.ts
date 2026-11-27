@@ -2,11 +2,43 @@ import type {
   Course,
   GenerationRequest,
   LearningPath,
+  Lesson,
   PathGenerationRequest,
   ServerStatusResponse,
   TutorChatRequest,
 } from '../types';
+import type { CourseOutline } from '../../supabase/functions/curio-api/lib/ai.ts';
 import { apiUrl } from './apiBase';
+
+export { extractTextFromFile } from './extractText';
+
+// POSTs JSON to the Curio backend and returns the parsed body, turning
+// gateway errors (which aren't JSON) into readable messages.
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach the Curio server. Check your internet connection and try again.");
+  }
+  const text = await res.text();
+  let data: { ok?: boolean; error?: string } & Record<string, unknown>;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(
+      res.status === 504 || res.status === 546
+        ? 'The AI took too long to respond. Please try again.'
+        : `The Curio server returned an unexpected response (HTTP ${res.status}).`
+    );
+  }
+  if (!res.ok || !data.ok) throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+  return data as T;
+}
 
 export async function checkServerStatus(): Promise<ServerStatusResponse> {
   try {
@@ -25,107 +57,77 @@ export async function checkServerStatus(): Promise<ServerStatusResponse> {
   }
 }
 
-export async function extractTextFromFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+export type GenerationProgress =
+  | { stage: 'outline' }
+  | { stage: 'lessons'; done: number; total: number }
+  | { stage: 'assembling' };
 
-    const isText =
-      file.type.startsWith('text/') ||
-      /\.(txt|md|json|csv|tsv|yaml|yml)$/i.test(file.name);
+const LESSON_CONCURRENCY = 3;
 
-    if (isText) {
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => reject(new Error('Failed to read text file.'));
-      reader.readAsText(file);
-      return;
-    }
-
-    // Binary / PDF / DOCX: read as Base64 and send to /api/extract-text
-    reader.onload = async () => {
-      try {
-        const result = reader.result as string;
-        // strip data:...;base64, prefix
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        const res = await fetch(apiUrl('/api/extract-text'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: file.name,
-            mimeType: file.type,
-            fileBase64: base64,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || 'Failed to extract text from document');
-        }
-        resolve(data.text || '');
-      } catch (err) {
-        reject(err);
-      }
-    };
-    reader.onerror = () => reject(new Error('Failed to read file buffer.'));
-    reader.readAsDataURL(file);
-  });
-}
-
+// Builds a course in small steps (each well inside the server's time limit):
+// plan the course, write lessons in parallel, then assemble.
 export async function generateCourseApi(
   req: GenerationRequest,
-  allowFallback = true
+  onProgress?: (p: GenerationProgress) => void
 ): Promise<{ course: Course; modelUsed: string; warning?: string }> {
-  const res = await fetch(apiUrl('/api/generate-course'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...req,
-      allowFallback,
-    }),
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Course generation failed');
+  onProgress?.({ stage: 'outline' });
+  const first = await postJson<{ outline?: CourseOutline; sample?: Course; warning?: string; modelUsed?: string }>(
+    '/api/generate-outline',
+    { request: req }
+  );
+  if (first.sample) {
+    return { course: first.sample, modelUsed: first.modelUsed || 'curio-ai-preview', warning: first.warning };
   }
+  const outline = first.outline!;
 
-  return {
-    course: data.course as Course,
-    modelUsed: data.modelUsed || 'curio-ai',
-    warning: data.warning,
+  const lessons: Array<Partial<Lesson> | null> = new Array(outline.lessons.length).fill(null);
+  let done = 0;
+  onProgress?.({ stage: 'lessons', done, total: lessons.length });
+
+  const writeLesson = async (index: number) => {
+    const lessonId = outline.lessons[index].id;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { lesson } = await postJson<{ lesson: Partial<Lesson> }>('/api/generate-lesson', {
+          request: req,
+          outline,
+          lessonId,
+        });
+        lessons[index] = lesson;
+        done += 1;
+        onProgress?.({ stage: 'lessons', done, total: lessons.length });
+        return;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw new Error(
+      `Couldn't write the lesson "${outline.lessons[index].title}": ${
+        lastError instanceof Error ? lastError.message : 'unknown error'
+      }`
+    );
   };
+
+  const queue = outline.lessons.map((_, i) => i);
+  const workers = Array.from({ length: Math.min(LESSON_CONCURRENCY, queue.length) }, async () => {
+    while (queue.length) await writeLesson(queue.shift()!);
+  });
+  await Promise.all(workers);
+
+  onProgress?.({ stage: 'assembling' });
+  const { course } = await postJson<{ course: Course }>('/api/assemble-course', { request: req, outline, lessons });
+  return { course, modelUsed: 'curio-ai' };
 }
 
 export async function generatePathApi(
   req: PathGenerationRequest
 ): Promise<{ path: LearningPath; modelUsed: string; warning?: string }> {
-  const res = await fetch(apiUrl('/api/generate-path'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Learning path generation failed');
-  }
-
-  return {
-    path: data.path as LearningPath,
-    modelUsed: data.modelUsed || 'curio-ai',
-    warning: data.warning,
-  };
+  const data = await postJson<{ path: LearningPath; modelUsed?: string; warning?: string }>('/api/generate-path', req);
+  return { path: data.path, modelUsed: data.modelUsed || 'curio-ai', warning: data.warning };
 }
 
 export async function sendTutorChatMessage(req: TutorChatRequest): Promise<string> {
-  const res = await fetch(apiUrl('/api/tutor-chat'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Failed to receive reply from Curio Tutor');
-  }
-
-  return data.reply as string;
+  const data = await postJson<{ reply: string }>('/api/tutor-chat', req);
+  return data.reply;
 }

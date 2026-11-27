@@ -1,4 +1,4 @@
-import type { VideoResource } from '../src/types';
+import type { VideoResource } from './types.ts';
 
 interface CuratedVideoEntry {
   keywords: string[];

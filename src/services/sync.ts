@@ -123,7 +123,7 @@ function applySnapshot(snapshot: SyncSnapshot): boolean {
 
 async function postJson(path: string, body: unknown, config?: SyncConfig) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (config) headers.Authorization = `Bearer ${config.learnerId}:${config.syncKey}`;
+  if (config) headers['X-Curio-Sync'] = `${config.learnerId}:${config.syncKey}`;
   let res: Response;
   try {
     res = await fetch(apiUrl(path), { method: 'POST', headers, body: JSON.stringify(body) });

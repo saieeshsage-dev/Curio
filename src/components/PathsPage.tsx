@@ -77,7 +77,6 @@ export function PathsPage({
           grade: path.grade,
           lessonCount: bp.lessonCount,
         },
-        true
       );
       onPathCourseCreated(course);
       setPaths(markBlueprintGenerated(path.id, bp.id, course.id));

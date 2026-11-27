@@ -49,7 +49,7 @@ import {
   updateLearnerStreak,
 } from './services/storage';
 import { checkServerStatus, extractTextFromFile, generateCourseApi } from './services/api';
-import { apiUrl } from './services/apiBase';
+import { UPGRADE_TARGETS } from './services/upgradeTargets';
 import { startAutoSync, SYNCED_EVENT } from './services/sync';
 import { SyncModal, SyncStatusButton } from './components/SyncModal';
 import { fireConfetti, fireStars } from './utils/confetti';
@@ -182,26 +182,24 @@ export default function App() {
   const handleUpgradeAllCoursesWithAI = async () => {
     if (isUpgradingCourses) return;
     setIsUpgradingCourses(true);
-    notify('⚡ Curio AI is analyzing and upgrading courses to Coursera & upGrad depth...');
+    let upgraded = 0;
     try {
-      const res = await fetch(apiUrl('/api/upgrade-courses'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (data.ok && Array.isArray(data.courses)) {
-        for (const c of data.courses) {
-          saveCustomCourse(c);
-        }
+      // One course at a time keeps each AI request small and lets finished
+      // upgrades appear immediately.
+      for (const [i, target] of UPGRADE_TARGETS.entries()) {
+        notify(`⚡ Upgrading course ${i + 1} of ${UPGRADE_TARGETS.length}: ${target.request.topic}…`);
+        const { course } = await generateCourseApi(target.request);
+        saveCustomCourse({ ...course, id: target.id });
         setCourses(getAllCourses());
-        fireStars();
-        notify(`✨ Successfully upgraded ${data.courses.length} courses to Coursera-depth with Curio AI!`);
-      } else {
-        notify('⚠️ Upgrade failed: ' + (data.error || 'Server error'));
+        upgraded += 1;
       }
+      fireStars();
+      notify(`✨ Upgraded ${upgraded} courses to full depth with Curio AI!`);
     } catch (err: unknown) {
-      notify('⚠️ Upgrade request failed: ' + (err instanceof Error ? err.message : 'Network error'));
+      notify(
+        `⚠️ Upgraded ${upgraded} of ${UPGRADE_TARGETS.length} courses, then stopped: ` +
+          (err instanceof Error ? err.message : 'Network error')
+      );
     } finally {
       setIsUpgradingCourses(false);
     }
@@ -1053,6 +1051,7 @@ function CreateStudio({
 
   const [generating, setGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
+  const [lessonProgress, setLessonProgress] = useState<{ done: number; total: number } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSelectFile = async (selected?: File) => {
@@ -1108,11 +1107,8 @@ function CreateStudio({
 
     setGenerating(true);
     setGenerationStep(1);
+    setLessonProgress(null);
     setErrorMsg('');
-
-    // Step animations
-    const stepTimer1 = setTimeout(() => setGenerationStep(2), 1400);
-    const stepTimer2 = setTimeout(() => setGenerationStep(3), 3200);
 
     try {
       const result = await generateCourseApi(
@@ -1126,7 +1122,13 @@ function CreateStudio({
           imageMimeType: imageMime,
           fileName,
         },
-        true // allow sample fallback if API key is not yet set in .env
+        (p) => {
+          if (p.stage === 'outline') setGenerationStep(1);
+          else if (p.stage === 'lessons') {
+            setGenerationStep(2);
+            setLessonProgress({ done: p.done, total: p.total });
+          } else setGenerationStep(3);
+        }
       );
 
       setGenerationStep(4);
@@ -1135,8 +1137,6 @@ function CreateStudio({
         onCourseCreated(result.course);
       }, 900);
     } catch (err: unknown) {
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
       setGenerating(false);
       const msg = err instanceof Error ? err.message : 'Course generation failed';
       setErrorMsg(msg);
@@ -1439,7 +1439,7 @@ function CreateStudio({
                 }`}
               >
                 <div className="gen-step-icon">{generationStep > 1 ? '✓' : '1'}</div>
-                <span>Analyzing document concepts & visual elements</span>
+                <span>Planning modules & lessons from your material</span>
               </div>
 
               <div
@@ -1448,7 +1448,10 @@ function CreateStudio({
                 }`}
               >
                 <div className="gen-step-icon">{generationStep > 2 ? '✓' : '2'}</div>
-                <span>Adapting vocabulary & analogies for {grade}</span>
+                <span>
+                  Writing lessons for {grade}
+                  {lessonProgress ? ` (${lessonProgress.done} of ${lessonProgress.total} done)` : ''}
+                </span>
               </div>
 
               <div
@@ -1457,7 +1460,7 @@ function CreateStudio({
                 }`}
               >
                 <div className="gen-step-icon">{generationStep > 3 ? '✓' : '3'}</div>
-                <span>Structuring multi-slide lessons & fun facts</span>
+                <span>Assembling slides, quizzes & activities</span>
               </div>
 
               <div
@@ -1466,7 +1469,7 @@ function CreateStudio({
                 }`}
               >
                 <div className="gen-step-icon">{generationStep >= 4 ? '✓' : '4'}</div>
-                <span>Formulating interactive quizzes & challenges</span>
+                <span>Adding your course to My Learning</span>
               </div>
             </div>
           </div>

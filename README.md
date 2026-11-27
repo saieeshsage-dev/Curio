@@ -2,54 +2,47 @@
 
 An adaptive, community-powered self-learning platform for K–12 students that transforms study materials, textbook diagrams, and notes into structured, interactive, grade-tailored learning courses.
 
-Powered by **OpenRouter** and the default multimodal model:  
-`nvidia/nemotron-3.5-super-vl:free`
+Powered by **OpenRouter** through a **Supabase** backend.
 
 ---
 
 ## 🚀 Quick Start
 
-### 1. Configure Your OpenRouter API Key
-Open the `.env` file in the project root and add your OpenRouter API key:
+### How it fits together
+- **Backend:** the Supabase Edge Function `curio-api` (`supabase/functions/curio-api/`) handles AI course generation, learning paths, the AI tutor and account sync. Accounts live in the Postgres table `curio_sync_accounts` (see `supabase/migrations/`). The OpenRouter key is the Supabase project secret `OPENROUTER_API_KEY`, so it never reaches the browser or the phone.
+- **Website and Android app:** the same React app. Both call the Supabase function by default, so no local server has to be running. PDFs and Word files are read on the device itself.
 
-```ini
-OPENROUTER_API_KEY=sk-or-v1-your-key-here
-OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
-```
-
-> **Security Note:** The API key is stored only on the backend server and is **never** sent or exposed to the client browser or application users. The `.env` file is included in `.gitignore`.
-
-### 2. Install & Start Development Server
+### 1. Run the website
 ```bash
 pnpm install
 pnpm dev
 ```
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+Open [http://localhost:5173](http://localhost:5173). For production, run `pnpm build` and host the `dist/` folder on any static host.
 
-### 3. Production Build & Standalone Server
-```bash
-pnpm build
-pnpm start
-```
+### 2. Backend on Supabase
+- Logic shared by both hosts lives in `supabase/functions/curio-api/lib/`; `index.ts` is the Supabase entry point.
+- Deploy changes with the Supabase CLI (after `npx supabase login`): `npx supabase functions deploy curio-api --project-ref rlbncjvtovriadyagwqs --no-verify-jwt`
+- Optional secret `CURIO_AI_MODEL` overrides the default OpenRouter model.
+- The free plan stops a request after 150 seconds, so course generation runs as one outline call plus one call per lesson (written in parallel), each well inside the limit.
+
+### 3. Optional: local backend
+To work offline or try backend changes before deploying: put `OPENROUTER_API_KEY=sk-or-v1-...` in `.env`, add an empty `VITE_API_BASE=` line to `.env.local`, and run `pnpm dev`. The dev server then runs the same router locally and stores sync accounts in `data/sync-accounts.json` (git-ignored).
 
 ### 4. Android Companion App
-The Android app (`android/`, built with Capacitor) bundles the full Curio app, so it opens and works offline. Creating courses, the AI tutor and sync go through the Curio server.
+The Android app (`android/`, built with Capacitor) bundles the full Curio app, so it opens and works offline, and uses the Supabase backend for AI and sync. To point it at another backend, set `VITE_API_BASE` in `.env.android` (see `.env.android.example`), or change the server address in the app under **Sync & Devices**.
 
-1. Copy `.env.android.example` to `.env.android` and set `VITE_API_BASE` to an address your phone can reach, e.g. your computer's Wi-Fi IP (`http://192.168.1.20:5173`) while `pnpm dev` is running, or a deployed `https://` URL. Users can change it later in the app under **Sync & Devices**.
-2. Build the debug APK. Gradle 8.14 needs **JDK 17–21** (it does not run on JDK 25), so point `JAVA_HOME` at one for the build:
+1. Build the debug APK. Gradle 8.14 needs **JDK 17–21** (it does not run on JDK 25), so point `JAVA_HOME` at one for the build:
    ```powershell
    $env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-21.0.13.21-hotspot'; pnpm android:apk
    ```
-3. Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone (or `pnpm android:open` to run it from Android Studio).
-
-Plain `http://` server addresses are allowed for local development; use `https://` for a real deployment.
+2. Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone (or `pnpm android:open` to run it from Android Studio).
 
 ### 5. Account Sync (website ↔ Android app)
 On the website, open **Sync & Devices** (cloud button in the top bar) → **Turn on sync**. You get a **Sync Key**; on the phone, choose **Link this device** (also offered on the welcome screen) and enter your Learner ID and Sync Key. No email or password is involved.
 
 - Each device works from its own local copy and syncs automatically a few seconds after changes, every minute, and when the app returns to the foreground.
 - Progress, XP and flashcard reviews only move forward; courses, notes and learning paths from both devices are combined (deletions are remembered); the enrolled list and profile follow the most recent edit.
-- Accounts are stored on the server in `data/sync-accounts.json` (git-ignored). Sync Keys are stored only as salted scrypt hashes, and repeated wrong guesses are throttled.
+- Sync Keys are stored only as salted PBKDF2 hashes, repeated wrong guesses are throttled, and pushes from two devices at the same moment are merged rather than lost.
 
 ---
 

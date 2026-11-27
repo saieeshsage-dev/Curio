@@ -1,5 +1,5 @@
-import type { Course } from '../src/types';
-import { callOpenRouter, getGradePedagogicalGuidelines, tryRepairJson } from './openrouter';
+import type { Course } from './types.ts';
+import { callOpenRouter, getGradePedagogicalGuidelines, tryRepairJson } from './ai.ts';
 
 // ---------------------------------------------------------------
 // AI LEARNING PATH GENERATOR
