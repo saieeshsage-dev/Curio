@@ -18,6 +18,10 @@ on:
       - 'supabase/functions/curio-api/lib/**'
       - '.github/workflows/ios.yml'
 
+# The build only reads the repository; it never needs write access
+permissions:
+  contents: read
+
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
