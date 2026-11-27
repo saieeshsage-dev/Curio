@@ -37,7 +37,18 @@ The Android app (`android/`, built with Capacitor) bundles the full Curio app, s
    ```
 2. Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone (or `pnpm android:open` to run it from Android Studio).
 
-### 5. Account Sync (website ↔ Android app)
+### 5. iOS App (iPhone & iPad)
+The iOS app (`ios/`, Capacitor, Swift Package Manager — no CocoaPods) is the same app with the same Supabase backend and account sync. Bundle ID `app.curio.learninguniverse`, minimum iOS 15.
+
+Building needs **a Mac with Xcode** (Apple does not allow iOS builds on Windows):
+1. On the Mac: `pnpm install`, then `pnpm build:ios` (builds the web app and copies it into `ios/`).
+2. `pnpm ios:open` opens the project in Xcode.
+3. In Xcode, select the **App** target → **Signing & Capabilities** → choose your Team (a free Apple ID can run it on your own iPhone for 7 days; an Apple Developer Program membership is needed for TestFlight and the App Store).
+4. Pick your iPhone or a simulator and press **Run**.
+
+After changing web code on Windows, `pnpm build:ios` there too keeps `ios/` in sync; only the final build must happen on the Mac. App icons and the splash screen are still Capacitor's placeholders.
+
+### 6. Account Sync (website ↔ Android & iOS apps)
 On the website, open **Sync & Devices** (cloud button in the top bar) → **Turn on sync**. You get a **Sync Key**; on the phone, choose **Link this device** (also offered on the welcome screen) and enter your Learner ID and Sync Key. No email or password is involved.
 
 - Each device works from its own local copy and syncs automatically a few seconds after changes, every minute, and when the app returns to the foreground.

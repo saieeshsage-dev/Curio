@@ -613,3 +613,23 @@
   .tutor-drawer{animation:sheet-in .3s var(--ease-out) both}
   .tutor-drawer.is-closing{animation:sheet-out .22s var(--ease-in) forwards}
 }
+
+/* ============================================================
+   SAFE AREAS — notch / Dynamic Island / home indicator (iOS) and
+   edge-to-edge Android. env() values are 0 everywhere else.
+   ============================================================ */
+.topbar{height:calc(69px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
+.sidebar{padding-top:calc(27px + env(safe-area-inset-top));padding-bottom:calc(18px + env(safe-area-inset-bottom));padding-left:calc(17px + env(safe-area-inset-left))}
+.welcome-screen{padding-top:calc(30px + env(safe-area-inset-top));padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+.welcome-brand{top:calc(29px + env(safe-area-inset-top))}
+.welcome-footer{bottom:calc(22px + env(safe-area-inset-bottom))}
+@media (max-width:760px){
+  .topbar{height:calc(58px + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  .page-content{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  .tutor-drawer{padding-bottom:env(safe-area-inset-bottom)}
+  .modal-content,.syllabus-modal-content,.cert-sheet{max-height:calc(100vh - 24px - env(safe-area-inset-top))!important}
+  /* iOS zooms into any field under 16px when tapped */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+  /* no rubber-band bounce of the whole app shell */
+  html,body{overscroll-behavior-y:none}
+}
